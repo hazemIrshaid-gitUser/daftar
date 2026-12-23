@@ -213,7 +213,7 @@ document.getElementById('f').addEventListener('submit',async function(e){
   }
   wait('عم نأكّد الطلب...',92);
   await call('finish',{id:id,meta:{teacher:$('teacher'),school:$('school'),district:$('district'),years:years,font:$('font'),size:$('size'),phone:phone,consent:true,email:$('email'),confirmed:rv.count?agreed:false,pageNotes:rv.count}});
-  show('وصلنا طلبك ✅\nدفترك بيجهز خلال 24 ساعة.','ok');done(id,phone);
+  show('وصلنا طلبك ✅\nدفترك بيجهز خلال 24 ساعة، وبيوصلك إيميل أول ما يجهز.','ok');done(id,phone);
   document.getElementById('f').reset();chosen=[];results.clear();agreed=false;draw();
  }catch(err){show('صار خطأ: '+err.message,'err')}
  free();document.getElementById('msg').scrollIntoView({block:'center'});
