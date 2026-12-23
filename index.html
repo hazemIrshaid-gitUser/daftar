@@ -32,6 +32,9 @@ button:disabled{background:#9ab}
 #ask{display:none;margin-top:14px;padding:14px;background:#fff7e0;border:2px solid #e0a800;border-radius:8px;text-align:center}
 #ask button{margin-top:10px}#no{background:#fff;color:#1b6ec2;border:1px solid #1b6ec2}
 #list button{width:auto;margin:0;padding:5px 12px;font-size:13px;background:#fde7e7;color:#8a1c1c}
+#msg .follow{margin-top:10px;font-size:15px}
+#msg .open{display:block;margin-top:10px;padding:12px;background:#1b6ec2;color:#fff;border-radius:8px;text-align:center;font-size:17px;text-decoration:none}
+#msg button{margin-top:8px;background:#fff;color:#1b6ec2;border:1px solid #1b6ec2}
 #wait{position:fixed;inset:0;z-index:10;display:none;align-items:center;justify-content:center;background:rgba(243,246,251,.85)}
 #wait.on{display:flex}
 #wait div{text-align:center;padding:20px}
@@ -82,6 +85,14 @@ button:disabled{background:#9ab}
 function show(t,c){var m=document.getElementById('msg');m.className=c;m.style.display='block';m.textContent=t}
 function wait(t,p){document.getElementById('wt').textContent=t;document.getElementById('wp').value=p||0;document.getElementById('wait').className='on';document.getElementById('msg').style.display='none'}
 window.addEventListener('beforeunload',function(e){if(busy){e.preventDefault();e.returnValue=''}});
+function done(id){
+ var url=new URL('order.html#'+id,location.href).href,m=document.getElementById('msg');
+ var d=document.createElement('div'),a=document.createElement('a'),b=document.createElement('button');
+ d.className='follow';d.appendChild(document.createTextNode('احفظ هذا الرابط، بتشوف عليه دفترك وبتدققه لما يجهز:'));
+ a.href=url;a.textContent='متابعة دفتري';a.className='open';b.type='button';b.textContent='📋 نسخ الرابط';
+ b.onclick=function(){navigator.clipboard.writeText(url).then(function(){b.textContent='✅ انتسخ، الصقه بواتساب أو احفظه'},function(){prompt('انسخ الرابط:',url)})};
+ d.appendChild(a);d.appendChild(b);m.appendChild(d);
+}
 function b64(file){return new Promise(function(res,rej){var r=new FileReader();r.onload=function(){res(String(r.result).split(',')[1])};r.onerror=rej;r.readAsDataURL(file)})}
 var API='https://script.google.com/macros/s/AKfycbyKu2QLZng71vcULaKaqw_SEjGnOsgIxIikXHv-uMM79a1JYrQay7ZkUV-w39Ddmsid/exec';
 async function call(pub,data){
@@ -195,7 +206,7 @@ document.getElementById('f').addEventListener('submit',async function(e){
   }
   wait('عم نأكّد الطلب...',92);
   await call('finish',{id:id,meta:{teacher:$('teacher'),school:$('school'),district:$('district'),years:years,font:$('font'),size:$('size'),phone:$('phone'),email:$('email'),confirmed:rv.count?agreed:false,pageNotes:rv.count}});
-  show('وصلنا طلبك ✅\nدفترك بيجهز خلال 24 ساعة.\nبنتواصل معك على واتساب لتأكيد الدفع وتسليم الدفتر.','ok');
+  show('وصلنا طلبك ✅\nدفترك بيجهز خلال 24 ساعة.','ok');done(id);
   document.getElementById('f').reset();chosen=[];results.clear();agreed=false;draw();
  }catch(err){show('صار خطأ: '+err.message,'err')}
  free();document.getElementById('msg').scrollIntoView({block:'center'});
