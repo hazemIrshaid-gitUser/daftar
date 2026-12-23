@@ -25,7 +25,12 @@ button:disabled{background:#9ab}
 #add{display:block;margin:0;padding:12px;border:2px dashed #1b6ec2;border-radius:8px;color:#1b6ec2;text-align:center;font-size:16px;cursor:pointer;background:#f5f9ff}
 #list{list-style:none;margin:8px 0 0;padding:0}
 #list li{display:flex;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid #e3e9f1;font-size:14px}
-#list span{flex:1;min-width:0;direction:ltr;text-align:left;overflow-wrap:anywhere}
+#list span{flex:1;min-width:0;overflow-wrap:anywhere}
+#list b{display:block}#list small{color:#555}#list .fn{direction:ltr;text-align:right;font-weight:normal}
+#notes{display:none;margin-top:12px;padding:12px;background:#fff7e0;border:1px solid #f0d489;border-radius:8px;font-size:14px;max-height:320px;overflow:auto}
+#notes h3{font-size:15px;margin:10px 0 2px}#notes .kind{color:#7a5200;margin-top:4px}#notes ul{margin:2px 0;padding-inline-start:20px}
+#ask{display:none;margin-top:14px;padding:14px;background:#fff7e0;border:2px solid #e0a800;border-radius:8px;text-align:center}
+#ask button{margin-top:10px}#no{background:#fff;color:#1b6ec2;border:1px solid #1b6ec2}
 #list button{width:auto;margin:0;padding:5px 12px;font-size:13px;background:#fde7e7;color:#8a1c1c}
 </style></head>
 <body><div class="box">
@@ -53,13 +58,18 @@ button:disabled{background:#9ab}
 <label id="add" for="files">➕ إضافة ملفات</label>
 <input id="files" type="file" accept=".xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple>
 <ul id="list"></ul>
+<div id="notes"></div>
 <div class="hint" id="count">ضيف ملفات كل الشعب، مع بعض أو واحد واحد (لحد 25 ملف).</div>
 <input class="hp" id="website" tabindex="-1" autocomplete="off">
 <button id="go" type="submit">إرسال الطلب</button>
 </form>
+<div id="ask"><b>في ملاحظات على العلامات (مكتوبة فوق). هل العلامات صحيحة زي ما هي؟</b>
+<button type="button" id="yes">العلامات صحيحة، ابعت الطلب</button>
+<button type="button" id="no">بدي أعدّل العلامات</button></div>
 <div id="msg"></div>
 <p class="hint">ملفاتك فيها أسماء طلاب، وبنستخدمها لعمل دفترك بس، وبتنحذف بعد 14 يوم.</p>
 </div>
+<script src="check.js"></script>
 <script>
 function show(t,c){var m=document.getElementById('msg');m.className=c;m.style.display='block';m.textContent=t}
 function b64(file){return new Promise(function(res,rej){var r=new FileReader();r.onload=function(){res(String(r.result).split(',')[1])};r.onerror=rej;r.readAsDataURL(file)})}
@@ -72,28 +82,81 @@ async function call(pub,data){
  return r.data;
 }
 var chosen=[],busy=false;
-function draw(){
- var ul=document.getElementById('list');ul.textContent='';
+var lib=null,results=new Map(),agreed=false;
+function el(tag,text,cls){var x=document.createElement(tag);if(text)x.textContent=text;if(cls)x.className=cls;return x}
+function loadLib(){
+ if(!lib)lib=new Promise(function(res,rej){var s=document.createElement('script');s.src='xlsx.full.min.js';s.onload=res;s.onerror=function(){lib=null;rej(new Error('lib'))};document.head.appendChild(s)});
+ return lib;
+}
+// نتيجة كل ملف: {state:'wait'|'ok'|'bad'|'skip'}. إذا الفحص نفسه ما اشتغل (skip) ما بنوقف المعلم، والأداة بتفحص بعدين
+function inspect(f){
+ var r={state:'wait'};results.set(f,r);
+ r.done=(async function(){
+  try{
+   await loadLib();
+   var c=Ajyal.read(XLSX,new Uint8Array(await f.arrayBuffer()));
+   r.c=c;r.notes=Ajyal.check(c);r.state='ok';
+  }catch(e){if(e.user){r.state='bad';r.error=e.message}else{r.state='skip';if(window.console)console.warn(e)}}
+  draw();
+ })();
+}
+function title(c){return c.cls+' ('+c.sec+') - '+c.subj}
+function review(){
+ var seen={},groups=[],bad=0,pages=0,twins=0;
  chosen.forEach(function(f,i){
-  var li=document.createElement('li'),s=document.createElement('span'),b=document.createElement('button');
-  s.textContent=(i+1)+'. '+f.name;b.type='button';b.textContent='حذف';
-  b.onclick=function(){if(busy)return;chosen.splice(i,1);document.getElementById('msg').style.display='none';draw()};
+  var r=results.get(f);
+  if(r.state==='bad'){bad++;return}
+  if(r.state!=='ok')return;
+  r.twin=!!seen[r.c.key];if(r.twin){twins++;return}seen[r.c.key]=1;
+  pages+=r.c.pages;
+  if(r.notes.length)groups.push(r);
+ });
+ return {groups:groups,bad:bad,twins:twins,pages:pages,count:groups.reduce(function(a,r){return a+r.notes.length},0)};
+}
+function draw(){
+ var ul=document.getElementById('list'),rv=review();ul.textContent='';
+ chosen.forEach(function(f,i){
+  var r=results.get(f),li=el('li'),s=el('span'),b=el('button','حذف');
+  if(r.state==='ok'){
+   s.appendChild(el('b',(r.twin||r.notes.length?'⚠️ ':'✅ ')+title(r.c)));
+   s.appendChild(el('small',r.c.students.length+' طالب، من '+r.c.full+(r.twin?'، نفس الشعبة مرتين، احذف القديم':r.notes.length?'، '+r.notes.length+' ملاحظة':'')));
+  }else{
+   s.appendChild(el('b',(r.state==='bad'?'❌ ':r.state==='wait'?'⏳ ':'📄 ')+f.name,'fn'));
+   if(r.state!=='skip')s.appendChild(el('small',r.state==='bad'?r.error:'عم نفحص الملف...'));
+  }
+  b.type='button';
+  b.onclick=function(){if(busy)return;results.delete(chosen[i]);chosen.splice(i,1);agreed=false;hide();draw()};
   li.appendChild(s);li.appendChild(b);ul.appendChild(li)});
  document.getElementById('count').textContent=chosen.length?'عدد الملفات: '+chosen.length+' (لحد 25). بتقدر تضيف كمان.':'ضيف ملفات كل الشعب، مع بعض أو واحد واحد (لحد 25 ملف).';
+ var n=document.getElementById('notes');n.textContent='';n.style.display=rv.count?'block':'none';
+ if(!rv.count)return;
+ n.appendChild(el('strong','في '+rv.count+' ملاحظة على العلامات، راجعها قبل الإرسال:'));
+ rv.groups.forEach(function(r){
+  n.appendChild(el('h3',title(r.c)));
+  var by={};r.notes.forEach(function(x){(by[x.kind]=by[x.kind]||[]).push(x.text)});
+  Object.keys(by).forEach(function(k){
+   n.appendChild(el('div',k+' ('+by[k].length+'):','kind'));
+   var u=el('ul');by[k].forEach(function(x){u.appendChild(el('li',x))});n.appendChild(u)})});
 }
+function hide(){document.getElementById('msg').style.display='none';document.getElementById('ask').style.display='none'}
+document.getElementById('yes').onclick=function(){agreed=true;document.getElementById('ask').style.display='none';document.getElementById('f').requestSubmit()};
+document.getElementById('no').onclick=function(){
+ document.getElementById('ask').style.display='none';
+ show('عدّل العلامات على أجيال ونزّل الملف من جديد، وبعدها احذف الملف القديم من القائمة وضيف الجديد.','work');
+};
 document.getElementById('files').addEventListener('change',function(){
  var bad=[],dup=0,over=0;
  [].slice.call(this.files).forEach(function(f){
   if(!/\.xlsx?$/i.test(f.name)){bad.push(f.name);return}
   if(chosen.some(function(c){return c.name===f.name&&c.size===f.size&&c.lastModified===f.lastModified})){dup++;return}
   if(chosen.length>=25){over++;return}
-  chosen.push(f)});
- this.value='';draw();
+  chosen.push(f);inspect(f)});
+ this.value='';agreed=false;hide();draw();
  var m=[];
  if(bad.length)m.push('مش ملف إكسل، ما انضاف: '+bad.join('، '));
  if(dup)m.push('ملف مكرر، ما انضاف مرة ثانية.');
  if(over)m.push('الحد الأقصى 25 ملف.');
- if(m.length)show(m.join('\n'),'err');else document.getElementById('msg').style.display='none';
+ if(m.length)show(m.join('\n'),'err');
 });
 document.getElementById('f').addEventListener('submit',async function(e){
  e.preventDefault();
@@ -105,6 +168,14 @@ document.getElementById('f').addEventListener('submit',async function(e){
  var years=[$('y1'),$('y2'),$('y3'),$('y4')];
  if(!years.every(function(y){return /^\d{4}$/.test(y)})){show('كل سنة لازم تكون 4 أرقام','err');return}
  var btn=document.getElementById('go');btn.disabled=busy=true;document.getElementById('files').disabled=true;
+ function free(){btn.disabled=busy=false;document.getElementById('files').disabled=false}
+ show('عم نفحص الملفات...','work');
+ await Promise.all(files.map(function(f){return results.get(f).done}));
+ var rv=review();
+ if(rv.bad){free();show('في '+rv.bad+' ملف عليه ❌ بالقائمة. احذفه وضيف الملف الصحيح.','err');return}
+ if(rv.twins){free();show('في شعبة موجودة مرتين بالقائمة. احذف الملف القديم وخلّي الجديد بس.','err');return}
+ if(rv.pages>Ajyal.MAX_PAGES){free();show('الشعب بدها '+rv.pages+' صفحة، والدفتر بيوسع '+Ajyal.MAX_PAGES+'. احذف جزء من الملفات وابعتهم بطلب ثاني.','err');return}
+ if(rv.count&&!agreed){free();hide();document.getElementById('ask').style.display='block';document.getElementById('ask').scrollIntoView({block:'center'});return}
  try{
   show('عم نرفع الملفات... لا تسكر الصفحة','work');
   var id=await call('start',{teacher:$('teacher')});
@@ -112,10 +183,10 @@ document.getElementById('f').addEventListener('submit',async function(e){
    show('عم نرفع الملف '+(i+1)+' من '+files.length,'work');
    await call('file',{id:id,name:files[i].name,data:await b64(files[i])});
   }
-  await call('finish',{id:id,meta:{teacher:$('teacher'),school:$('school'),district:$('district'),years:years,font:$('font'),size:$('size'),phone:$('phone'),email:$('email')}});
+  await call('finish',{id:id,meta:{teacher:$('teacher'),school:$('school'),district:$('district'),years:years,font:$('font'),size:$('size'),phone:$('phone'),email:$('email'),confirmed:rv.count?agreed:false,pageNotes:rv.count}});
   show('وصلنا طلبك ✅\nدفترك بيجهز خلال 24 ساعة.\nبنتواصل معك على واتساب لتأكيد الدفع وتسليم الدفتر.','ok');
-  document.getElementById('f').reset();chosen=[];draw();
+  document.getElementById('f').reset();chosen=[];results.clear();agreed=false;draw();
  }catch(err){show('صار خطأ: '+err.message,'err')}
- btn.disabled=busy=false;document.getElementById('files').disabled=false;
+ free();
 });
 </script></body></html>
