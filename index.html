@@ -21,6 +21,12 @@ button:disabled{background:#9ab}
 #msg{margin-top:14px;padding:10px;border-radius:6px;display:none;font-size:15px;white-space:pre-line}
 .ok{background:#e3f6e6;color:#14602a}.err{background:#fde7e7;color:#8a1c1c}.work{background:#eef3fb}
 .hp{display:none}
+#files{display:none}
+#add{display:block;margin:0;padding:12px;border:2px dashed #1b6ec2;border-radius:8px;color:#1b6ec2;text-align:center;font-size:16px;cursor:pointer;background:#f5f9ff}
+#list{list-style:none;margin:8px 0 0;padding:0}
+#list li{display:flex;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid #e3e9f1;font-size:14px}
+#list span{flex:1;min-width:0;direction:ltr;text-align:left;overflow-wrap:anywhere}
+#list button{width:auto;margin:0;padding:5px 12px;font-size:13px;background:#fde7e7;color:#8a1c1c}
 </style></head>
 <body><div class="box">
 <h1>دفتر العلامات الجاهز للطباعة</h1>
@@ -44,8 +50,10 @@ button:disabled{background:#9ab}
 <label>رقم واتساب للتواصل *</label><input id="phone" required maxlength="20" inputmode="tel" placeholder="07xxxxxxxx">
 <label>البريد الإلكتروني (اختياري)</label><input id="email" type="email" maxlength="80">
 <label>ملفات العلامات من أجيال (xls) *</label>
-<input id="files" type="file" accept=".xls,.xlsx" multiple required>
-<div class="hint">اختار كل ملفات الشعب مع بعض (ممكن لحد 25 ملف).</div>
+<label id="add" for="files">➕ إضافة ملفات</label>
+<input id="files" type="file" accept=".xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple>
+<ul id="list"></ul>
+<div class="hint" id="count">ضيف ملفات كل الشعب، مع بعض أو واحد واحد (لحد 25 ملف).</div>
 <input class="hp" id="website" tabindex="-1" autocomplete="off">
 <button id="go" type="submit">إرسال الطلب</button>
 </form>
@@ -63,16 +71,40 @@ async function call(pub,data){
  if(!r.ok)throw new Error(r.error);
  return r.data;
 }
+var chosen=[],busy=false;
+function draw(){
+ var ul=document.getElementById('list');ul.textContent='';
+ chosen.forEach(function(f,i){
+  var li=document.createElement('li'),s=document.createElement('span'),b=document.createElement('button');
+  s.textContent=(i+1)+'. '+f.name;b.type='button';b.textContent='حذف';
+  b.onclick=function(){if(busy)return;chosen.splice(i,1);document.getElementById('msg').style.display='none';draw()};
+  li.appendChild(s);li.appendChild(b);ul.appendChild(li)});
+ document.getElementById('count').textContent=chosen.length?'عدد الملفات: '+chosen.length+' (لحد 25). بتقدر تضيف كمان.':'ضيف ملفات كل الشعب، مع بعض أو واحد واحد (لحد 25 ملف).';
+}
+document.getElementById('files').addEventListener('change',function(){
+ var bad=[],dup=0,over=0;
+ [].slice.call(this.files).forEach(function(f){
+  if(!/\.xlsx?$/i.test(f.name)){bad.push(f.name);return}
+  if(chosen.some(function(c){return c.name===f.name&&c.size===f.size&&c.lastModified===f.lastModified})){dup++;return}
+  if(chosen.length>=25){over++;return}
+  chosen.push(f)});
+ this.value='';draw();
+ var m=[];
+ if(bad.length)m.push('مش ملف إكسل، ما انضاف: '+bad.join('، '));
+ if(dup)m.push('ملف مكرر، ما انضاف مرة ثانية.');
+ if(over)m.push('الحد الأقصى 25 ملف.');
+ if(m.length)show(m.join('\n'),'err');else document.getElementById('msg').style.display='none';
+});
 document.getElementById('f').addEventListener('submit',async function(e){
  e.preventDefault();
  if(document.getElementById('website').value)return;
  var $=function(i){return document.getElementById(i).value.trim()};
- var files=document.getElementById('files').files;
- if(!files.length){show('اختار ملفات العلامات','err');return}
- if(files.length>25){show('الحد الأقصى 25 ملف','err');return}
+ if(busy)return;
+ var files=chosen.slice();
+ if(!files.length){show('ضيف ملفات العلامات أول','err');return}
  var years=[$('y1'),$('y2'),$('y3'),$('y4')];
  if(!years.every(function(y){return /^\d{4}$/.test(y)})){show('كل سنة لازم تكون 4 أرقام','err');return}
- var btn=document.getElementById('go');btn.disabled=true;
+ var btn=document.getElementById('go');btn.disabled=busy=true;document.getElementById('files').disabled=true;
  try{
   show('عم نرفع الملفات... لا تسكر الصفحة','work');
   var id=await call('start',{teacher:$('teacher')});
@@ -82,8 +114,8 @@ document.getElementById('f').addEventListener('submit',async function(e){
   }
   await call('finish',{id:id,meta:{teacher:$('teacher'),school:$('school'),district:$('district'),years:years,font:$('font'),size:$('size'),phone:$('phone'),email:$('email')}});
   show('وصلنا طلبك ✅\nدفترك بيجهز خلال 24 ساعة.\nبنتواصل معك على واتساب لتأكيد الدفع وتسليم الدفتر.','ok');
-  document.getElementById('f').reset();
+  document.getElementById('f').reset();chosen=[];draw();
  }catch(err){show('صار خطأ: '+err.message,'err')}
- btn.disabled=false;
+ btn.disabled=busy=false;document.getElementById('files').disabled=false;
 });
 </script></body></html>
