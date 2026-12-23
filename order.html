@@ -23,6 +23,9 @@ button:disabled{background:#9ab}
 #pages figcaption{font-size:13px;color:#555;text-align:center;margin-top:3px}
 #pay{margin-top:16px;padding:16px;background:#e3f6e6;border-radius:10px;text-align:center}
 #pay code{display:block;margin:8px 0;font-size:26px;font-weight:bold;direction:ltr;letter-spacing:1px;font-family:Arial,sans-serif}
+input{width:100%;box-sizing:border-box;margin-top:10px;padding:10px;font:inherit;font-size:17px;border:1px solid #b8c4d4;border-radius:6px}
+#pin{font-size:28px;text-align:center;letter-spacing:12px}
+#paid{margin-top:16px;padding:16px;background:#e3f6e6;border-radius:10px}
 textarea{width:100%;box-sizing:border-box;margin-top:12px;padding:10px;font:inherit;font-size:16px;border:1px solid #b8c4d4;border-radius:6px}
 .note{margin-top:14px;padding:12px;border-radius:8px;background:#eef3fb;white-space:pre-line}
 .err{background:#fde7e7;color:#8a1c1c}
@@ -30,6 +33,12 @@ textarea{width:100%;box-sizing:border-box;margin-top:12px;padding:10px;font:inhe
 <body><div class="box">
 <h1 id="title">دفتر العلامات</h1>
 <div id="load" class="mid"><div class="spin"></div><b id="lt">لحظة...</b></div>
+
+<form id="lock" hidden>
+ <p>عشان نحمي أسماء الطلاب، اكتب <b>آخر 4 أرقام من رقم الواتساب</b> اللي كتبته بالطلب:</p>
+ <input id="pin" inputmode="numeric" maxlength="4" autocomplete="off" required dir="ltr">
+ <button type="submit" id="open">فتح الدفتر</button>
+</form>
 
 <div id="waiting" class="mid" hidden>
  <div class="spin"></div><b>دفترك قيد التجهيز ⏳</b>
@@ -51,7 +60,19 @@ textarea{width:100%;box-sizing:border-box;margin-top:12px;padding:10px;font:inhe
   <b>السعر: دينار واحد، حوّله على CliQ:</b>
   <code>HAZEMFE312</code>
   <button type="button" id="copy" class="alt">📋 نسخ اسم CliQ</button>
-  <p>لما يوصل المبلغ بنبعتلك على واتساب ملف الطباعة والجلدة وتعليمات الطباعة.</p>
+  <div id="claimBox">
+   <p>بعد ما تحوّل، اكتب <b>اسم صاحب الحساب اللي حوّلت منه</b> عشان نعرف حوالتك:</p>
+   <input id="payer" maxlength="80" placeholder="الاسم زي ما هو بالبنك أو المحفظة">
+   <button type="button" id="claim">حوّلت المبلغ</button>
+  </div>
+  <p id="claimed" class="note" hidden></p>
+ </div>
+ <div id="paid" hidden>
+  <b>وصل المبلغ، شكراً 🌷 هاي ملفات الطباعة:</b>
+  <button type="button" data-f="print">⬇️ ملف الطباعة</button>
+  <button type="button" data-f="cover">⬇️ الجلدة</button>
+  <button type="button" data-f="guide">⬇️ تعليمات الطباعة</button>
+  <p id="mailed" class="hint"></p>
  </div>
  <div id="choose">
   <button type="button" id="good">الدفتر صحيح، بدي أدفع</button>
@@ -67,13 +88,14 @@ textarea{width:100%;box-sizing:border-box;margin-top:12px;padding:10px;font:inhe
 </div>
 <script>
 var API='https://script.google.com/macros/s/AKfycbyKu2QLZng71vcULaKaqw_SEjGnOsgIxIikXHv-uMM79a1JYrQay7ZkUV-w39Ddmsid/exec';
-var id=location.hash.slice(1),IMG=null,FILLED=[],timer=0;
+var id=location.hash.slice(1),IMG=null,FILLED=[],timer=0,pin='';
+try{pin=sessionStorage.getItem('pin_'+id)||''}catch(e){}
 function $(i){return document.getElementById(i)}
-function only(s){['load','waiting','failed','ready'].forEach(function(i){$(i).hidden=i!==s})}
+function only(s){['load','lock','waiting','failed','ready'].forEach(function(i){$(i).hidden=i!==s})}
 function fail(t){$('msg').textContent=t||'';$('msg').hidden=!t}
 async function call(pub,data){
  var r;
- try{r=await(await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({pub:pub,id:id},data))})).json()}
+ try{r=await(await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({pub:pub,id:id,pin:pin},data))})).json()}
  catch(e){var x=new Error('ما قدرنا نوصل للخدمة. تأكد من النت.');x.net=true;throw x}
  if(!r.ok)throw new Error(r.error);
  return r.data;
@@ -82,7 +104,8 @@ function again(){clearTimeout(timer);timer=setTimeout(function(){if(document.hid
 async function check(){
  try{
   var v=await call('view');fail('');
-  $('title').textContent='دفتر علامات: '+v.teacher;
+  if(v.locked&&v.state!=='wait'){only('lock');$('pin').focus();return}
+  if(v.teacher)$('title').textContent='دفتر علامات: '+v.teacher;
   if(v.state==='wait'){only('waiting');again();return}
   if(v.state==='error'){only('failed');return}
   if(!IMG){
@@ -92,8 +115,9 @@ async function check(){
    IMG=JSON.parse(h.slice(a,b));FILLED=f?JSON.parse(f[1]):[];
    draw(FILLED.length?[1].concat(FILLED):null);
   }
-  only('ready');answered(v.answer);
+  only('ready');answered(v);
  }catch(e){
+  if(e.message==='PIN'){pin='';only('lock');fail('الرقم غلط. جرّب مرة ثانية.');$('pin').value='';$('pin').focus();return}
   fail(e.message);
   if(e.net){$('lt').textContent='بنجرّب مرة ثانية...';again()}else only('');
  }
@@ -105,21 +129,45 @@ function draw(list){
   i.src=IMG[n];i.alt=c.textContent=n===1?'الغلاف':'صفحة '+n;f.appendChild(i);f.appendChild(c);box.appendChild(f)});
  $('all').hidden=!list;
 }
-function answered(a){
- $('pay').hidden=!(a&&a.ok);$('state').hidden=!a;$('fix').hidden=true;
+function answered(v){
+ var a=v.answer,c=v.claim,p=v.paid;
+ $('paid').hidden=!p;$('choose').hidden=!!p;
+ if(p)$('mailed').textContent=p.mailed?'وانبعتت كمان على إيميلك '+p.to+'. إذا ما لقيتها شوف مجلد Spam.':'';
+ $('claimBox').hidden=!!c;$('claimed').hidden=!c;
+ if(c)$('claimed').textContent='وصلنا إنك حوّلت من حساب «'+c.payer+'» ✅\nأول ما نتأكد من المبلغ، بتطلع هون ملفات الطباعة وبتنبعت على '+v.email+'.';
+ if(c&&!p)again();
+ $('pay').hidden=!(a&&a.ok)||!!p;$('state').hidden=!a;
  $('good').hidden=!!(a&&a.ok);
- if(a)$('state').textContent=a.ok?'وصلنا إن الدفتر صحيح ✅':'وصلتنا ملاحظتك، وبنتواصل معك على واتساب:\n«'+a.text+'»';
+ if(a)$('state').textContent=a.ok?'وصلنا إن الدفتر صحيح ✅':'وصلتنا ملاحظتك، وبنتواصل معك:\n«'+a.text+'»';
 }
-async function send(btn,data){
+async function send(btn,pub,data){
  btn.disabled=true;fail('');
- try{answered(await call('answer',data));($('pay').hidden?$('state'):$('pay')).scrollIntoView({block:'center',behavior:'smooth'})}
+ try{answered(await call(pub,data));$('fix').hidden=true;($('pay').hidden?$('state'):$('pay')).scrollIntoView({block:'center',behavior:'smooth'})}
  catch(e){fail(e.message)}
  btn.disabled=false;
 }
 $('all').onclick=function(){draw(null)};
-$('good').onclick=function(){send(this,{ok:true})};
+$('good').onclick=function(){send(this,'answer',{ok:true})};
 $('wrong').onclick=function(){$('fix').hidden=false;$('text').focus()};
-$('send').onclick=function(){var t=$('text').value.trim();if(!t){fail('اكتب شو الغلط.');return}send(this,{ok:false,text:t})};
+$('send').onclick=function(){var t=$('text').value.trim();if(!t){fail('اكتب شو الغلط.');return}send(this,'answer',{ok:false,text:t})};
+$('claim').onclick=function(){var t=$('payer').value.trim();if(t.length<3){fail('اكتب اسم صاحب الحساب اللي حوّلت منه.');return}send(this,'claim',{payer:t})};
+$('lock').onsubmit=function(e){
+ e.preventDefault();
+ pin=$('pin').value.replace(/[٠-٩]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'.indexOf(d)}).replace(/\D/g,'');
+ if(pin.length!==4){fail('اكتب 4 أرقام.');return}
+ fail('');only('load');$('lt').textContent='لحظة...';
+ check().then(function(){if(pin)try{sessionStorage.setItem('pin_'+id,pin)}catch(e){}});
+};
+[].forEach.call(document.querySelectorAll('[data-f]'),function(b){b.onclick=async function(){
+ var old=b.textContent;b.disabled=true;b.textContent='عم ننزّل الملف...';fail('');
+ try{
+  var r=await call('download',{which:b.dataset.f}),s=atob(r.data),u=new Uint8Array(s.length);
+  for(var i=0;i<s.length;i++)u[i]=s.charCodeAt(i);
+  var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([u],{type:'application/pdf'}));a.download=r.name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(a.href)},60000);
+ }catch(e){fail(e.message)}
+ b.disabled=false;b.textContent=old;
+}});
 $('copy').onclick=function(){var b=this;navigator.clipboard.writeText('HAZEMFE312').then(function(){b.textContent='✅ انتسخ'},function(){prompt('انسخ:','HAZEMFE312')})};
 if(/^[\w-]{20,}$/.test(id))check();else{only('');fail('الرابط ناقص. افتح الرابط كامل زي ما نسخته.')}
 </script></body></html>

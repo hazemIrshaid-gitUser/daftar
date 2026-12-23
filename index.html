@@ -21,6 +21,7 @@ button:disabled{background:#9ab}
 #msg{margin-top:14px;padding:10px;border-radius:6px;display:none;font-size:15px;white-space:pre-line}
 .ok{background:#e3f6e6;color:#14602a}.err{background:#fde7e7;color:#8a1c1c}.work{background:#eef3fb}
 .hp{display:none}
+.agree{display:flex;gap:8px;align-items:flex-start;font-weight:normal;margin-top:16px}.agree input{width:20px;height:20px;flex:none;margin:0}
 #files{display:none}
 #add{display:block;margin:0;padding:12px;border:2px dashed #1b6ec2;border-radius:8px;color:#1b6ec2;text-align:center;font-size:16px;cursor:pointer;background:#f5f9ff}
 #list{list-style:none;margin:8px 0 0;padding:0}
@@ -63,7 +64,8 @@ button:disabled{background:#9ab}
  <div><label>حجم الخط (12-19)</label><input id="size" type="number" min="12" max="19" value="16"></div>
 </div>
 <label>رقم واتساب للتواصل *</label><input id="phone" required maxlength="20" inputmode="tel" placeholder="07xxxxxxxx">
-<label>البريد الإلكتروني (اختياري)</label><input id="email" type="email" maxlength="80">
+<label>البريد الإلكتروني *</label><input id="email" type="email" required maxlength="100" dir="ltr" placeholder="name@gmail.com">
+<div class="hint">اكتبه صح، عليه بتوصلك ملفات الطباعة.</div>
 <label>ملفات العلامات من أجيال (xls) *</label>
 <label id="add" for="files">➕ إضافة ملفات</label>
 <input id="files" type="file" accept=".xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple>
@@ -71,13 +73,14 @@ button:disabled{background:#9ab}
 <div id="notes"></div>
 <div class="hint" id="count">ضيف ملفات كل الشعب، مع بعض أو واحد واحد (لحد 25 ملف).</div>
 <input class="hp" id="website" tabindex="-1" autocomplete="off">
+<label class="agree"><input type="checkbox" id="consent" required> أنا مخوّل باستخدام هاي البيانات، وموافق على استخدامها لعمل دفتري بس.</label>
 <button id="go" type="submit">إرسال الطلب</button>
 </form>
 <div id="ask"><b>في ملاحظات على العلامات (مكتوبة فوق). هل العلامات صحيحة زي ما هي؟</b>
 <button type="button" id="yes">العلامات صحيحة، ابعت الطلب</button>
 <button type="button" id="no">بدي أعدّل العلامات</button></div>
 <div id="msg"></div>
-<p class="hint">ملفاتك فيها أسماء طلاب، وبنستخدمها لعمل دفترك بس، وبتنحذف بعد 14 يوم.</p>
+<p class="hint">ملفاتك فيها أسماء طلاب، وبنستخدمها لعمل دفترك بس، وبنحذفها بعد 14 يوم، وبتنمسح نهائياً من سلة المحذوفات خلال 30 يوم بعدها.</p>
 </div>
 <div id="wait" role="status" aria-live="polite"><div><i></i><b id="wt"></b><small>لا تسكّر الصفحة</small><progress id="wp" max="100" value="0"></progress></div></div>
 <script src="check.js"></script>
@@ -85,10 +88,12 @@ button:disabled{background:#9ab}
 function show(t,c){var m=document.getElementById('msg');m.className=c;m.style.display='block';m.textContent=t}
 function wait(t,p){document.getElementById('wt').textContent=t;document.getElementById('wp').value=p||0;document.getElementById('wait').className='on';document.getElementById('msg').style.display='none'}
 window.addEventListener('beforeunload',function(e){if(busy){e.preventDefault();e.returnValue=''}});
-function done(id){
+function digits(s){return s.replace(/[٠-٩]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'.indexOf(d)}).replace(/\D/g,'')}
+function done(id,phone){
+ try{sessionStorage.setItem('pin_'+id,phone.slice(-4))}catch(e){}
  var url=new URL('order.html#'+id,location.href).href,m=document.getElementById('msg');
  var d=document.createElement('div'),a=document.createElement('a'),b=document.createElement('button');
- d.className='follow';d.appendChild(document.createTextNode('احفظ هذا الرابط، بتشوف عليه دفترك وبتدققه لما يجهز:'));
+ d.className='follow';d.appendChild(document.createTextNode('احفظ هذا الرابط، بتشوف عليه دفترك وبتدققه لما يجهز. الرقم السري آخر 4 أرقام من واتسابك: '+phone.slice(-4)));
  a.href=url;a.textContent='متابعة دفتري';a.className='open';b.type='button';b.textContent='📋 نسخ الرابط';
  b.onclick=function(){navigator.clipboard.writeText(url).then(function(){b.textContent='✅ انتسخ، الصقه بواتساب أو احفظه'},function(){prompt('انسخ الرابط:',url)})};
  d.appendChild(a);d.appendChild(b);m.appendChild(d);
@@ -186,6 +191,8 @@ document.getElementById('f').addEventListener('submit',async function(e){
  if(busy)return;
  var files=chosen.slice();
  if(!files.length){show('ضيف ملفات العلامات أول','err');return}
+ var phone=digits($('phone'));
+ if(phone.length<9||phone.length>15){show('رقم الواتساب مكتوب غلط','err');return}
  var years=[$('y1'),$('y2'),$('y3'),$('y4')];
  if(!years.every(function(y){return /^\d{4}$/.test(y)})){show('كل سنة لازم تكون 4 أرقام','err');return}
  var btn=document.getElementById('go');btn.disabled=busy=true;document.getElementById('files').disabled=true;
@@ -205,8 +212,8 @@ document.getElementById('f').addEventListener('submit',async function(e){
    await call('file',{id:id,name:files[i].name,data:await b64(files[i])});
   }
   wait('عم نأكّد الطلب...',92);
-  await call('finish',{id:id,meta:{teacher:$('teacher'),school:$('school'),district:$('district'),years:years,font:$('font'),size:$('size'),phone:$('phone'),email:$('email'),confirmed:rv.count?agreed:false,pageNotes:rv.count}});
-  show('وصلنا طلبك ✅\nدفترك بيجهز خلال 24 ساعة.','ok');done(id);
+  await call('finish',{id:id,meta:{teacher:$('teacher'),school:$('school'),district:$('district'),years:years,font:$('font'),size:$('size'),phone:phone,consent:true,email:$('email'),confirmed:rv.count?agreed:false,pageNotes:rv.count}});
+  show('وصلنا طلبك ✅\nدفترك بيجهز خلال 24 ساعة.','ok');done(id,phone);
   document.getElementById('f').reset();chosen=[];results.clear();agreed=false;draw();
  }catch(err){show('صار خطأ: '+err.message,'err')}
  free();document.getElementById('msg').scrollIntoView({block:'center'});
