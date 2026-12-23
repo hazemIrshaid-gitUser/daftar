@@ -32,6 +32,13 @@ button:disabled{background:#9ab}
 #ask{display:none;margin-top:14px;padding:14px;background:#fff7e0;border:2px solid #e0a800;border-radius:8px;text-align:center}
 #ask button{margin-top:10px}#no{background:#fff;color:#1b6ec2;border:1px solid #1b6ec2}
 #list button{width:auto;margin:0;padding:5px 12px;font-size:13px;background:#fde7e7;color:#8a1c1c}
+#wait{position:fixed;inset:0;z-index:10;display:none;align-items:center;justify-content:center;background:rgba(243,246,251,.85)}
+#wait.on{display:flex}
+#wait div{text-align:center;padding:20px}
+#wait i{display:block;width:72px;height:72px;margin:0 auto 18px;border:7px solid #cfdcec;border-top-color:#1b6ec2;border-radius:50%;animation:spin 1s linear infinite}
+#wait b{display:block;font-size:19px}#wait small{display:block;margin-top:6px;font-size:14px;color:#555}
+#wait progress{width:220px;height:10px;margin-top:14px;accent-color:#1b6ec2}
+@keyframes spin{to{transform:rotate(360deg)}}
 </style></head>
 <body><div class="box">
 <h1>دفتر العلامات الجاهز للطباعة</h1>
@@ -69,9 +76,12 @@ button:disabled{background:#9ab}
 <div id="msg"></div>
 <p class="hint">ملفاتك فيها أسماء طلاب، وبنستخدمها لعمل دفترك بس، وبتنحذف بعد 14 يوم.</p>
 </div>
+<div id="wait" role="status" aria-live="polite"><div><i></i><b id="wt"></b><small>لا تسكّر الصفحة</small><progress id="wp" max="100" value="0"></progress></div></div>
 <script src="check.js"></script>
 <script>
 function show(t,c){var m=document.getElementById('msg');m.className=c;m.style.display='block';m.textContent=t}
+function wait(t,p){document.getElementById('wt').textContent=t;document.getElementById('wp').value=p||0;document.getElementById('wait').className='on';document.getElementById('msg').style.display='none'}
+window.addEventListener('beforeunload',function(e){if(busy){e.preventDefault();e.returnValue=''}});
 function b64(file){return new Promise(function(res,rej){var r=new FileReader();r.onload=function(){res(String(r.result).split(',')[1])};r.onerror=rej;r.readAsDataURL(file)})}
 var API='https://script.google.com/macros/s/AKfycbyKu2QLZng71vcULaKaqw_SEjGnOsgIxIikXHv-uMM79a1JYrQay7ZkUV-w39Ddmsid/exec';
 async function call(pub,data){
@@ -168,8 +178,8 @@ document.getElementById('f').addEventListener('submit',async function(e){
  var years=[$('y1'),$('y2'),$('y3'),$('y4')];
  if(!years.every(function(y){return /^\d{4}$/.test(y)})){show('كل سنة لازم تكون 4 أرقام','err');return}
  var btn=document.getElementById('go');btn.disabled=busy=true;document.getElementById('files').disabled=true;
- function free(){btn.disabled=busy=false;document.getElementById('files').disabled=false}
- show('عم نفحص الملفات...','work');
+ function free(){document.getElementById('wait').className='';btn.disabled=busy=false;document.getElementById('files').disabled=false}
+ wait('عم نفحص الملفات...',0);
  await Promise.all(files.map(function(f){return results.get(f).done}));
  var rv=review();
  if(rv.bad){free();show('في '+rv.bad+' ملف عليه ❌ بالقائمة. احذفه وضيف الملف الصحيح.','err');return}
@@ -177,16 +187,17 @@ document.getElementById('f').addEventListener('submit',async function(e){
  if(rv.pages>Ajyal.MAX_PAGES){free();show('الشعب بدها '+rv.pages+' صفحة، والدفتر بيوسع '+Ajyal.MAX_PAGES+'. احذف جزء من الملفات وابعتهم بطلب ثاني.','err');return}
  if(rv.count&&!agreed){free();hide();document.getElementById('ask').style.display='block';document.getElementById('ask').scrollIntoView({block:'center'});return}
  try{
-  show('عم نرفع الملفات... لا تسكر الصفحة','work');
+  wait('عم نجهّز الطلب...',5);
   var id=await call('start',{teacher:$('teacher')});
   for(var i=0;i<files.length;i++){
-   show('عم نرفع الملف '+(i+1)+' من '+files.length,'work');
+   wait('عم نرفع الملف '+(i+1)+' من '+files.length,10+80*i/files.length);
    await call('file',{id:id,name:files[i].name,data:await b64(files[i])});
   }
+  wait('عم نأكّد الطلب...',92);
   await call('finish',{id:id,meta:{teacher:$('teacher'),school:$('school'),district:$('district'),years:years,font:$('font'),size:$('size'),phone:$('phone'),email:$('email'),confirmed:rv.count?agreed:false,pageNotes:rv.count}});
   show('وصلنا طلبك ✅\nدفترك بيجهز خلال 24 ساعة.\nبنتواصل معك على واتساب لتأكيد الدفع وتسليم الدفتر.','ok');
   document.getElementById('f').reset();chosen=[];results.clear();agreed=false;draw();
  }catch(err){show('صار خطأ: '+err.message,'err')}
- free();
+ free();document.getElementById('msg').scrollIntoView({block:'center'});
 });
 </script></body></html>
