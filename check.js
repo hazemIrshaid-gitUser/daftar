@@ -2,7 +2,7 @@
 (function (root) {
   var KEYS = ['e1', 'e2', 'f'], LABELS = ['التقييم الأول', 'التقييم الثاني', 'النهائي'], PER_PAGE = 25;
   var KINDS = ['علامته كلها أصفار', 'علامة ناقصة (خانة فاضية)', 'مكتوب كلام بدل العلامة (بتنحسب صفر)',
-    'علامة أكبر من الحد', 'المجموع بملف أجيال مش مطابق', 'اسم مكرر بنفس الشعبة'];
+    'علامة أكبر من الحد', 'المجموع بملف أجيال مش مطابق', 'اسم مكرر بنفس الشعبة', 'ملف انحفظ من جديد بالإكسل'];
 
   function txt(v) {
     return String(v == null ? '' : v).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).trim();
@@ -15,8 +15,7 @@
   function bad(m) { var e = new Error(m); e.user = true; return e; }
 
   function read(XLSX, bytes) {
-    if (bytes[0] === 0x50 && bytes[1] === 0x4B)
-      throw bad('الملف محفوظ بصيغة xlsx. ارفع الملف الأصلي زي ما نزل من أجيال (xls).');
+    var resaved = bytes[0] === 0x50 && bytes[1] === 0x4B;   // xlsx: انحفظ من جديد بالإكسل
     var ws;
     try { var wb = XLSX.read(bytes, { type: 'array' }); ws = wb.Sheets[wb.SheetNames[2]]; } catch (e) { ws = null; }
     if (!ws || !ws['!ref']) throw bad('هذا مش ملف علامات من أجيال.');
@@ -58,7 +57,7 @@
         total: 'total' in cols ? num(row[cols.total]) : null });
     });
     if (!students.length) throw bad('الملف ما فيه أسماء طلاب.');
-    var c = { cls: cls, sec: sec, subj: subj, students: students, w: parts.map(function (p) { return p / whole; }) };
+    var c = { cls: cls, sec: sec, subj: subj, students: students, resaved: resaved, w: parts.map(function (p) { return p / whole; }) };
     c.full = guessFull(whole, c);
     c.pages = Math.ceil(students.length / PER_PAGE);
     c.key = [subj, cls, sec].concat(students.map(function (s) { return s.name; })).join('|');
@@ -80,6 +79,7 @@
   // بترجع [{kind, text}] لشعبة وحدة
   function check(c) {
     var out = [], seen = {};
+    if (c.resaved) out.push({ kind: KINDS[6], text: 'تأكد إن العلامات نفسها اللي على أجيال' });
     var used = [0, 1, 2].filter(function (i) { return c.w[i]; });
     c.students.forEach(function (s) {
       function add(k, extra) { out.push({ kind: KINDS[k], text: s.name + (extra ? ': ' + extra : '') }); }
